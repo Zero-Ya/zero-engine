@@ -23,7 +23,7 @@ namespace ZEngine {
         vk::ImageView colorImageView;
          vk::RenderingAttachmentInfo colorAttachmentInfo {};
 
-        if (renderingInfo.hasColor) {
+        if (!renderingInfo.colorAttachments.empty()) {
             if (renderingInfo.colorAttachments[0].texture.IsExternal()) {
                 auto colorTextureResource = m_ResourceManager->ResolveExternal(renderingInfo.colorAttachments[0].texture);
                 colorImageView = colorTextureResource->imageView;
@@ -34,38 +34,40 @@ namespace ZEngine {
             }
 
             colorAttachmentInfo.imageView = colorImageView;
-            colorAttachmentInfo.imageLayout = ConvertLayout(TextureLayout::COLOR_ATTACHMENT);
-            colorAttachmentInfo.loadOp = renderingInfo.colorAttachments[0].clearOnLoad ? vk::AttachmentLoadOp::eClear : vk::AttachmentLoadOp::eLoad;
-            colorAttachmentInfo.storeOp = vk::AttachmentStoreOp::eStore;
+            colorAttachmentInfo.imageLayout = ConvertLayout(renderingInfo.colorAttachments[0].layout);
+            colorAttachmentInfo.loadOp = ConvertLoadOp(renderingInfo.colorAttachments[0].loadOp);
+            colorAttachmentInfo.storeOp = ConvertStoreOp(renderingInfo.colorAttachments[0].storeOp);
             colorAttachmentInfo.clearValue = vk::ClearColorValue{ 0.0f, 0.0f, 0.0f, 1.0f };
         }
 
         vk::ImageView depthImageView;
         vk::RenderingAttachmentInfo depthAttachmentInfo {};
 
-        if (renderingInfo.hasDepth) {
-            if (renderingInfo.depthAttachment.texture.IsExternal()) {
-                auto depthTextureResource = m_ResourceManager->ResolveExternal(renderingInfo.depthAttachment.texture);
+        if (renderingInfo.depthAttachment.has_value()) {
+            auto& depthAttachmentVal = renderingInfo.depthAttachment.value();
+
+            if (depthAttachmentVal.texture.IsExternal()) {
+                auto depthTextureResource = m_ResourceManager->ResolveExternal(depthAttachmentVal.texture);
                 depthImageView = depthTextureResource->imageView;
             }
             else {
-                auto depthTextureResource = m_ResourceManager->ResolveTexture(renderingInfo.depthAttachment.texture);
+                auto depthTextureResource = m_ResourceManager->ResolveTexture(depthAttachmentVal.texture);
                 depthImageView = depthTextureResource->imageView;
             }
 
             depthAttachmentInfo.imageView = depthImageView;
-            depthAttachmentInfo.imageLayout = ConvertLayout(TextureLayout::DEPTH_ATTACHMENT);
-            depthAttachmentInfo.loadOp = renderingInfo.depthAttachment.clearOnLoad ? vk::AttachmentLoadOp::eClear : vk::AttachmentLoadOp::eLoad;
-            depthAttachmentInfo.storeOp = vk::AttachmentStoreOp::eStore;
+            depthAttachmentInfo.imageLayout = ConvertLayout(renderingInfo.depthAttachment.value().layout);
+            depthAttachmentInfo.loadOp = ConvertLoadOp(renderingInfo.depthAttachment.value().loadOp);
+            depthAttachmentInfo.storeOp = ConvertStoreOp(renderingInfo.depthAttachment.value().storeOp);
             depthAttachmentInfo.clearValue = vk::ClearDepthStencilValue(1.0f, 0);
         }
 
         vk::RenderingInfo vkRenderingInfo {
-            .renderArea = vk::Rect2D{ vk::Offset2D{0, 0}, { renderingInfo.renderWidth, renderingInfo.renderHeight } },
+            .renderArea = vk::Rect2D{ vk::Offset2D{0, 0}, { renderingInfo.renderExtent.renderWidth, renderingInfo.renderExtent.renderHeight } },
             .layerCount = 1,
-            .colorAttachmentCount = renderingInfo.colorAttachmentCount,
-            .pColorAttachments = renderingInfo.hasColor ? &colorAttachmentInfo : nullptr,
-            .pDepthAttachment = renderingInfo.hasDepth ? &depthAttachmentInfo : nullptr
+            .colorAttachmentCount = static_cast<uint32_t>(renderingInfo.colorAttachments.size()),
+            .pColorAttachments = renderingInfo.colorAttachments.empty() ? nullptr : &colorAttachmentInfo,
+            .pDepthAttachment = !renderingInfo.depthAttachment.has_value() ? nullptr : &depthAttachmentInfo
         };
 
         m_CommandBuffer.beginRendering(vkRenderingInfo);
@@ -83,57 +85,6 @@ namespace ZEngine {
     void VulkanCommandList::SetScissor(int32_t x, int32_t y, uint32_t width, uint32_t height) {
         vk::Rect2D scissor { { (int32_t)x, (int32_t)y }, { width, height } };
         m_CommandBuffer.setScissor(0, { scissor });
-    }
-
-    void VulkanCommandList::TransitionImageLayout(
-        TextureHandle texture,
-        TextureLayout oldTextureLayout,
-        TextureLayout newTextureLayout
-    ) {
-        if (oldTextureLayout == newTextureLayout) return;
-
-        auto [srcStage, srcAccess, oldLayout] = MapStateToVulkan(oldTextureLayout);
-        auto [dstStage, dstAccess, newLayout] = MapStateToVulkan(newTextureLayout);
-
-        vk::Image image; 
-        vk::ImageAspectFlags aspectMask;
-
-        if (texture.IsExternal()) {
-            auto colorTextureResource = m_ResourceManager->ResolveExternal(texture);
-            image = colorTextureResource->image;
-            aspectMask = GetAspectFromFormat(colorTextureResource->format);
-        }
-        else {
-            auto colorTextureResource = m_ResourceManager->ResolveTexture(texture);
-            image = colorTextureResource->image;
-            aspectMask = GetAspectFromFormat(colorTextureResource->format);
-        }
-
-        //vk::ImageAspectFlags aspectMask = (newTextureLayout == TextureLayout::DEPTH_ATTACHMENT)
-        //    ? vk::ImageAspectFlagBits::eDepth
-        //    : vk::ImageAspectFlagBits::eColor;
-
-        vk::ImageMemoryBarrier2 barrier = {
-            .srcStageMask = srcStage,
-            .srcAccessMask = srcAccess,
-            .dstStageMask = dstStage,
-            .dstAccessMask = dstAccess,
-            .oldLayout = oldLayout,
-            .newLayout = newLayout,
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image = image,
-            .subresourceRange = {
-                   .aspectMask = aspectMask,
-                   .baseMipLevel = 0,
-                   .levelCount = 1,
-                   .baseArrayLayer = 0,
-                   .layerCount = 1} };
-        vk::DependencyInfo dependency_info = {
-            .dependencyFlags = {},
-            .imageMemoryBarrierCount = 1,
-            .pImageMemoryBarriers = &barrier };
-        m_CommandBuffer.pipelineBarrier2(dependency_info);
     }
 
     void VulkanCommandList::BindPipeline(const PipelineHandle& pipelineHandle) {
@@ -178,40 +129,21 @@ namespace ZEngine {
             default:                              return vk::ImageLayout::eUndefined;
         }
     }
-    // Uhhhh....
-    VulkanStateMapping VulkanCommandList::MapStateToVulkan(TextureLayout layout) {
-        switch (layout) {
-            case TextureLayout::UNDEFINED:
-                return { vk::PipelineStageFlagBits2::eTopOfPipe, vk::AccessFlagBits2::eNone, vk::ImageLayout::eUndefined };
-
-            case TextureLayout::COLOR_ATTACHMENT:
-                return { vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::AccessFlagBits2::eColorAttachmentWrite, vk::ImageLayout::eColorAttachmentOptimal };
-
-            case TextureLayout::SHADER_READ:
-                return { vk::PipelineStageFlagBits2::eFragmentShader | vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eShaderRead, vk::ImageLayout::eReadOnlyOptimal };
-
-            case TextureLayout::DEPTH_ATTACHMENT:
-                return { vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests, vk::AccessFlagBits2::eDepthStencilAttachmentWrite, vk::ImageLayout::eDepthAttachmentOptimal };
-
-            case TextureLayout::TRANSFER_SRC:
-                return { vk::PipelineStageFlagBits2::eCopy, vk::AccessFlagBits2::eTransferRead, vk::ImageLayout::eTransferSrcOptimal };
-
-            case TextureLayout::TRANSFER_DST:
-                return { vk::PipelineStageFlagBits2::eCopy, vk::AccessFlagBits2::eTransferWrite, vk::ImageLayout::eTransferDstOptimal };
-
-            case TextureLayout::PRESENT_SRC:
-                return { vk::PipelineStageFlagBits2::eBottomOfPipe, vk::AccessFlagBits2::eNone, vk::ImageLayout::ePresentSrcKHR };
-            default:
-                ZE_ERROR("Unsupported layout!");
-                return {};
+    vk::AttachmentLoadOp VulkanCommandList::ConvertLoadOp(AttachmentLoadOp loadOp) const {
+        switch (loadOp) {
+            case AttachmentLoadOp::Clear:    return vk::AttachmentLoadOp::eClear;
+            case AttachmentLoadOp::DontCare: return vk::AttachmentLoadOp::eDontCare;
+            case AttachmentLoadOp::Load:     return vk::AttachmentLoadOp::eLoad;
+            case AttachmentLoadOp::None:     return vk::AttachmentLoadOp::eNone;
+            default:                         return vk::AttachmentLoadOp::eNone;
         }
     }
-
-    vk::ImageAspectFlags VulkanCommandList::GetAspectFromFormat(vk::Format format) {
-        switch (format) {
-            case vk::Format::eD32Sfloat: return vk::ImageAspectFlagBits::eDepth;
-            case vk::Format::eD24UnormS8Uint: return vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil;
-            default: return vk::ImageAspectFlagBits::eColor;
+    vk::AttachmentStoreOp VulkanCommandList::ConvertStoreOp(AttachmentStoreOp storeOp) const {
+        switch (storeOp) {
+            case AttachmentStoreOp::DontCare: return vk::AttachmentStoreOp::eDontCare;
+            case AttachmentStoreOp::None:     return vk::AttachmentStoreOp::eNone;
+            case AttachmentStoreOp::Store:    return vk::AttachmentStoreOp::eStore;
+            default:                          return vk::AttachmentStoreOp::eNone;
         }
     }
 

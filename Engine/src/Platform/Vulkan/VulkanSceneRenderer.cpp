@@ -193,21 +193,21 @@ namespace ZEngine {
     }
 
     void VulkanSceneRenderer::RegisterPasses(RenderGraph& renderGraph, PerspectiveCamera& camera, TextureHandle colorTarget, TextureHandle depthTarget) {
-        // Update UBO data for the active frame
-        //UpdateSceneBuffers(camera);
-
-        // Register Opaque Render Pass into the Handle-based RenderGraph using the fluid builder
-        renderGraph.AddPass(
-            "OpaquePass",
-            [&](RenderGraphPassBuilder& builder) {
-                builder.WriteColor(colorTarget);
-                builder.WriteDepth(depthTarget);
-            },
-            [this](RHICommandList& cmdList) {
-                // Execute drawing commands
-                //RecordOpaquePass(cmdList);
-            }
-        );
+    //    // Update UBO data for the active frame
+    //    //UpdateSceneBuffers(camera);
+    //
+    //    // Register Opaque Render Pass into the Handle-based RenderGraph using the fluid builder
+    //    renderGraph.AddPass(
+    //        "OpaquePass",
+    //        [&](RenderGraphPassBuilder& builder) {
+    //            builder.WriteColor(colorTarget);
+    //            builder.WriteDepth(depthTarget);
+    //        },
+    //        [this](RHICommandList& cmdList) {
+    //            // Execute drawing commands
+    //            //RecordOpaquePass(cmdList);
+    //        }
+    //    );
     }
 
     void VulkanSceneRenderer::SetPipeline(const Ref<PipelineState>& pipeline) {

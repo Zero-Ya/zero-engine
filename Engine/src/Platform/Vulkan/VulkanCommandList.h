@@ -35,12 +35,6 @@ namespace ZEngine {
         void SetScissor(int32_t x, int32_t y, uint32_t width, uint32_t height) override;
         //void SetClearColor(float r, float g, float b, float a) override;
 
-        void TransitionImageLayout(
-            TextureHandle texture,
-            TextureLayout oldLayout,
-            TextureLayout newLayout
-        ) override;
-
         void BindPipeline(const PipelineHandle& pipelineHandle) override;
         void BindVertexBuffer(BufferHandle buffer, uint64_t offset = 0) override;
         void BindIndexBuffer(BufferHandle buffer, uint64_t offset = 0, IndexType indexType = IndexType::UINT32) override;
@@ -50,7 +44,8 @@ namespace ZEngine {
 
     private:
         vk::ImageLayout ConvertLayout(TextureLayout layout) const;
-        VulkanStateMapping MapStateToVulkan(TextureLayout layout);
+        vk::AttachmentLoadOp ConvertLoadOp(AttachmentLoadOp loadOp) const;
+        vk::AttachmentStoreOp ConvertStoreOp(AttachmentStoreOp storeOp) const;
         vk::ImageAspectFlags GetAspectFromFormat(vk::Format format);
 
         vk::CommandBuffer m_CommandBuffer = nullptr;

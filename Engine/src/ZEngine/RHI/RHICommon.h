@@ -195,34 +195,73 @@ namespace ZEngine {
         float g = 0.0f;
         float b = 0.0f;
         float a = 1.0f;
-
-        //float colorValue[4]{ 0.0f, 0.0f, 0.0f, 1.0f };
     };
+
+    enum class AttachmentLoadOp {
+        Clear,
+        DontCare,
+        Load,
+        None
+    };
+
+    enum class AttachmentStoreOp {
+        Store,
+        DontCare,
+        None
+    };
+
+    struct AttachmentWrite {
+        std::string resource;
+        bool clearOnFirstWrite = true;
+        AttachmentLoadOp loadOp = AttachmentLoadOp::Load;
+        AttachmentStoreOp storeOp = AttachmentStoreOp::Store;
+        ClearColorValue clearValue{ 1.0f, 0.0f, 0.0f, 1.0f };
+    };
+
+    struct RenderExtent {
+        uint32_t renderWidth = 0;
+        uint32_t renderHeight = 0;
+    };
+
+    enum class ImageAspectFlags {
+        Color,
+        Depth,
+        Stencil
+    };
+
+    inline ImageAspectFlags operator|(ImageAspectFlags a, ImageAspectFlags b) {
+        return static_cast<ImageAspectFlags>(static_cast<uint32_t>(a) | static_cast<uint32_t>(b));
+    }
 
     struct ColorAttachmentInfo {
         TextureHandle texture;
         TextureLayout layout = TextureLayout::COLOR_ATTACHMENT;
-        //std::array<float, 4> clearColor = { 0.0f, 0.0f, 0.0f, 1.0f };
-        ClearColorValue clearColor { 1.0f, 0.0f, 0.0f, 1.0f };
-        bool clearOnLoad = false;
+
+        std::string resource;
+        bool clearOnFirstWrite = true;
+        AttachmentLoadOp loadOp = AttachmentLoadOp::Load;
+        AttachmentStoreOp storeOp = AttachmentStoreOp::Store;
+        ClearColorValue clearValue { 1.0f, 0.0f, 0.0f, 1.0f };
     };
 
     struct DepthAttachmentInfo {
         TextureHandle texture;
         TextureLayout layout = TextureLayout::DEPTH_ATTACHMENT;
+
+        std::string resource;
+        bool clearOnFirstWrite = true;
+        AttachmentLoadOp loadOp = AttachmentLoadOp::Load;
+        AttachmentStoreOp storeOp = AttachmentStoreOp::Store;
+        ClearColorValue clearValue { 1.0f, 0.0f, 0.0f, 1.0f };
+
         float clearDepth = 1.0f;
         uint32_t clearStencil = 0;
-        bool clearOnLoad = false;
     };
 
     struct RenderingInfo {
-        uint32_t renderWidth = 0;
-        uint32_t renderHeight = 0;
         std::vector<ColorAttachmentInfo> colorAttachments;
-        uint32_t colorAttachmentCount = 0;
-        DepthAttachmentInfo depthAttachment{};
-        bool hasColor = false;
-        bool hasDepth = false;
+        std::optional<DepthAttachmentInfo> depthAttachment;
+        RenderExtent renderExtent;
     };
 
 }

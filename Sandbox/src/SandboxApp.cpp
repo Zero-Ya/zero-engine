@@ -20,7 +20,7 @@ public:
 		commandList.SetResourceManager(resourceManager);
 
 		// Render graph
-		m_RenderGraph = std::make_unique<ZEngine::RenderGraph>();
+		m_RenderGraph = ZEngine::RenderGraph::Create(graphicsDevice, resourceManager);
 
 		// Model loader
 		m_ModelLoader = ZEngine::ModelLoader::Create(graphicsDevice, resourceManager, bindlessManager);
@@ -92,36 +92,68 @@ public:
 		m_CameraController.OnUpdate(ts);
 
 		// Render
-		auto& graphicsDevice = ZEngine::Application::Get().GetGraphicsDevice();
+		auto& app = ZEngine::Application::Get();
+		auto& graphicsDevice = app.GetGraphicsDevice();
 		auto& commandList = graphicsDevice->GetMainCommandList();
-		auto& resourceManager = ZEngine::Application::Get().GetResourceManager();
+		auto& resourceManager = app.GetResourceManager();
 
 		resourceManager->ImportExternalResources();
-		m_RenderGraph->Clear();
 
 		m_SceneRenderer->BeginFrame();
 		m_SceneRenderer->SubmitModel(m_Model, glm::mat4(1.0f));
-		//m_SceneRenderer->UpdateDrawQueue(m_CameraController.GetCamera());
-		// Shadow pass
-		m_RenderGraph->AddPass("ShadowPass",
-			[&](ZEngine::RenderGraphPassBuilder& builder) {
-				builder.WriteDepth(m_ShadowMapTexture);
-			},
+
+		// Clear at the start of the frame
+		m_RenderGraph->Reset();
+		
+		// Import external textures into the graph
+		m_RenderGraph->AddResource(
+			"ShadowMap",
+			m_ShadowMapTexture,
+			ZEngine::RenderExtent{ .renderWidth = 2048, .renderHeight = 2048 },
+			ZEngine::ImageAspectFlags::Depth,
+			ZEngine::TextureLayout::UNDEFINED,
+			ZEngine::TextureLayout::SHADER_READ
+		);
+
+		m_RenderGraph->AddResource(
+			"SwapchainColor",
+			m_SwapchainTextureHandle,
+			ZEngine::RenderExtent{ .renderWidth = app.GetWindow().GetWidth(), .renderHeight = app.GetWindow().GetHeight() },
+			ZEngine::ImageAspectFlags::Color,
+			ZEngine::TextureLayout::UNDEFINED,
+			ZEngine::TextureLayout::PRESENT_SRC // Automatically transitions to present at frame end
+		);
+
+		m_RenderGraph->AddResource(
+			"SwapchainDepth",
+			m_SwapchainDepthHandle,
+			ZEngine::RenderExtent{ .renderWidth = app.GetWindow().GetWidth(), .renderHeight = app.GetWindow().GetHeight() },
+			ZEngine::ImageAspectFlags::Depth,
+			ZEngine::TextureLayout::UNDEFINED,
+			ZEngine::TextureLayout::DEPTH_ATTACHMENT
+		);
+
+		// Add passes
+		m_RenderGraph->AddPass(
+			"ShadowPass", // Name
+			{}, // Inputs
+			{}, // Color attachments (None)
+			ZEngine::AttachmentWrite { .resource = "ShadowMap", .clearOnFirstWrite = true, .storeOp = ZEngine::AttachmentStoreOp::Store }, // Depth attachment
+			ZEngine::RenderExtent { .renderWidth = 2048, .renderHeight = 2048 }, // Render extent
+
 			[&](ZEngine::RHICommandList& command) {
 				glm::mat4 lightSpaceMatrix = m_SceneRenderer->ComputeLightSpaceMatrix(m_DirectionalLight, m_CameraController.GetCamera());
 				m_SceneRenderer->RecordShadowPass(command, m_ShadowMap, lightSpaceMatrix);
 			}
 		);
 
-		// Main pass
 		m_RenderGraph->AddPass(
 			"OpaquePass",
-			[&](ZEngine::RenderGraphPassBuilder& builder) {
-				builder.Read(m_ShadowMapTexture);
+			{ ZEngine::PassInput { .resource = "ShadowMap" } }, // Inputs (depends on ShadowPass)
+			{ ZEngine::AttachmentWrite {.resource = "SwapchainColor", .clearOnFirstWrite = true } },
+			ZEngine::AttachmentWrite { .resource = "SwapchainDepth", .clearOnFirstWrite = true  },
+			std::nullopt,
 
-				builder.WriteColor(m_SwapchainTextureHandle);
-				builder.WriteDepth(m_SwapchainDepthHandle);
-			},
 			[&](ZEngine::RHICommandList& command) {
 				glm::mat4 lightSpaceMatrix = m_SceneRenderer->ComputeLightSpaceMatrix(m_DirectionalLight, m_CameraController.GetCamera());
 				m_SceneRenderer->UpdateSceneBuffers(m_DirectionalLight, m_CameraController.GetCamera(), lightSpaceMatrix);
@@ -132,43 +164,46 @@ public:
 		);
 
 		m_RenderGraph->AddPass(
-			"SkyboxPass",
-			[&](ZEngine::RenderGraphPassBuilder& builder) {
-				builder.WriteColor(m_SwapchainTextureHandle);
-				builder.WriteDepth(m_SwapchainDepthHandle);
-			},
-			[&](ZEngine::RHICommandList& command) {
-				m_SceneRenderer->RecordSkyboxPass(command, m_Cubemap);
-			}
-		);
-
-		m_RenderGraph->AddPass(
 			"ImGuiPass",
-			[&](ZEngine::RenderGraphPassBuilder& builder) {
-				builder.WriteColor(m_SwapchainTextureHandle);
-				builder.WriteDepth(m_SwapchainDepthHandle);
-			},
+			{},
+			{ ZEngine::AttachmentWrite {.resource = "SwapchainColor", .clearOnFirstWrite = false } },
+			std::nullopt,
+			ZEngine::RenderExtent{ .renderWidth = app.GetWindow().GetWidth(), .renderHeight = app.GetWindow().GetHeight() },
+		
 			[&](ZEngine::RHICommandList& command) {
-				auto imGuiLayer = ZEngine::Application::Get().GetImGuiLayer();
-
+				auto imGuiLayer = app.GetImGuiLayer();
 				imGuiLayer->Begin();
 				imGuiLayer->OnImGuiRender(m_DirectionalLight);
 				imGuiLayer->End();
 			}
 		);
 
-		// Final pass: Present-to-image pass
 		m_RenderGraph->AddPass(
-			"PresentPass",
-			[&](ZEngine::RenderGraphPassBuilder& builder) {
-				builder.Read(m_SwapchainTextureHandle, ZEngine::TextureLayout::PRESENT_SRC);
-			},
+			"SkyboxPass",
+			{},
+			{ ZEngine::AttachmentWrite {.resource = "SwapchainColor", .clearOnFirstWrite = false } },
+			ZEngine::AttachmentWrite{ .resource = "SwapchainDepth", .clearOnFirstWrite = false },
+			std::nullopt,
+
 			[&](ZEngine::RHICommandList& command) {
-				// No commands needed
+				m_SceneRenderer->RecordSkyboxPass(command, m_Cubemap);
 			}
 		);
 
-		// Compile and execute graph (No compile yet)
+		m_RenderGraph->AddPass(
+			"PresentPass",
+			{ ZEngine::PassInput {.resource = "SwapchainColor", .layout = ZEngine::TextureLayout::PRESENT_SRC } },
+			{},
+			std::nullopt,
+			std::nullopt,
+
+			[&](ZEngine::RHICommandList& command) {
+				// No commands needed; finalLayout transition handles presentation prep
+			}
+		);
+
+		// Compile DAG and execute
+		m_RenderGraph->Compile();
 		m_RenderGraph->Execute(commandList);
 	}
 

@@ -24,6 +24,7 @@ namespace ZEngine {
 
         vk::raii::DeviceMemory memory = nullptr;
         vk::Format format             = vk::Format::eUndefined;
+        vk::ImageUsageFlags usage     = vk::ImageUsageFlagBits::eColorAttachment;
         uint32_t width                = 0;
         uint32_t height               = 0;
     };
@@ -34,13 +35,14 @@ namespace ZEngine {
 
     // // // // //
     struct ExternalTextureResource {
-        vk::Image image = nullptr;
-        vk::ImageView imageView = nullptr;
+        vk::Image image               = nullptr;
+        vk::ImageView imageView       = nullptr;
 
         vk::raii::DeviceMemory memory = nullptr;
-        vk::Format format = vk::Format::eUndefined;
-        uint32_t width = 0;
-        uint32_t height = 0;
+        vk::Format format             = vk::Format::eUndefined;
+        vk::ImageUsageFlags usage     = vk::ImageUsageFlagBits::eColorAttachment;
+        uint32_t width                = 0;
+        uint32_t height               = 0;
     };
     
     class VulkanResourceManager : public ResourceManager {
@@ -85,8 +87,11 @@ namespace ZEngine {
 
         ExternalTextureResource* ResolveExternal(TextureHandle handle);
 
+        std::pair<vk::Image, vk::ImageAspectFlags> GetImageAndAspectMask(TextureHandle handle);
+
     private:
         uint32_t FindMemoryType(uint32_t typeFilter, uint32_t propertyFlags) const;
+        vk::ImageAspectFlags GetAspectFromFormat(vk::Format format);
 
         VulkanGraphicsDevice* m_GraphicsDevice;
 

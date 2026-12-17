@@ -33,11 +33,12 @@ namespace ZEngine {
         auto& swapchain = m_GraphicsDevice->GetSwapchain();
         auto imageIndex = m_GraphicsDevice->GetCurrentImageIndex();
 
-        m_ExternalPool[SWAPCHAIN_TEXTURE_ID] = ExternalTextureResource {
+        m_ExternalPool[SWAPCHAIN_TEXTURE_ID] = ExternalTextureResource{
             .image = swapchain.GetImage(imageIndex),
             .imageView = swapchain.GetImageView(imageIndex),
             .memory = nullptr,
             .format = swapchain.GetSurfaceFormat().format,
+            .usage = vk::ImageUsageFlagBits::eColorAttachment,
             .width = swapchain.GetExtent().width,
             .height = swapchain.GetExtent().height,
         };
@@ -47,6 +48,7 @@ namespace ZEngine {
             .imageView = swapchain.GetDepthImageView(),
             .memory = nullptr,
             .format = swapchain.GetDepthFormat(),
+            .usage = vk::ImageUsageFlagBits::eDepthStencilAttachment,
             .width = swapchain.GetExtent().width,
             .height = swapchain.GetExtent().height
         };
@@ -141,6 +143,7 @@ namespace ZEngine {
             .imageView = std::move(imageView),
             .memory = std::move(memory),
             .format = format,
+            .usage = usage,
             .width = width,
             .height = height
         };
@@ -293,6 +296,7 @@ namespace ZEngine {
             .imageView = std::move(imageView),
             .memory = std::move(memory),
             .format = format,
+            .usage = usage,
             .width = width,
             .height = height
         };
@@ -399,6 +403,7 @@ namespace ZEngine {
             .imageView = std::move(imageView),
             .memory = std::move(memory),
             .format = format,
+            .usage = usage,
             .width = width,
             .height = height
         };
@@ -423,6 +428,21 @@ namespace ZEngine {
 
         auto it = m_ExternalPool.find(handle.GetIndex());
         return (it != m_ExternalPool.end()) ? &it->second : nullptr;
+    }
+
+    std::pair<vk::Image, vk::ImageAspectFlags> VulkanResourceManager::GetImageAndAspectMask(TextureHandle handle) {
+        if (handle.IsExternal()) {
+            auto rawResource = ResolveExternal(handle);
+            auto image = rawResource->image;
+            auto aspectMask = GetAspectFromFormat(rawResource->format);
+            return { image, aspectMask };
+        }
+        else {
+            auto rawResource = ResolveTexture(handle);
+            auto& image = rawResource->image;
+            auto aspectMask = GetAspectFromFormat(rawResource->format);
+            return { image, aspectMask };
+        }
     }
 
     uint32_t VulkanResourceManager::FindMemoryType(uint32_t typeFilter, uint32_t propertyFlags) const {
@@ -501,6 +521,14 @@ namespace ZEngine {
         }
 
         return vkFlags;
+    }
+
+    vk::ImageAspectFlags VulkanResourceManager::GetAspectFromFormat(vk::Format format) {
+        switch (format) {
+            case vk::Format::eD32Sfloat: return vk::ImageAspectFlagBits::eDepth;
+            case vk::Format::eD24UnormS8Uint: return vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil;
+            default: return vk::ImageAspectFlagBits::eColor;
+        }
     }
 
 }

@@ -20,6 +20,7 @@
 #include <stdexcept>
 #include <array>
 #include <chrono>
+#include <optional>
 
 #include "ZEngine/Core/Log.h"
 

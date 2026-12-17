@@ -16,13 +16,6 @@ namespace ZEngine {
 
         virtual void SetResourceManager(const Scope<ResourceManager>& resourceManager) = 0;
 
-        // Layout transitions and synchronization
-        virtual void TransitionImageLayout(
-            TextureHandle texture,
-            TextureLayout oldLayout,
-            TextureLayout newLayout
-        ) = 0;
-
         // State commands
         virtual void SetViewport(float x, float y, float width, float height, float minDepth = 0.0f, float maxDepth = 1.0f) = 0;
         virtual void SetScissor(int32_t x, int32_t y, uint32_t width, uint32_t height) = 0;
