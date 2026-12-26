@@ -20,6 +20,7 @@ namespace ZEngine {
 		virtual void OnAttach() override;
 		virtual void OnDetach() override;
 		void OnImGuiRender(DirectionalLight& directionalLight);
+		void ProfilerRender();
 
 		void Begin();
 		void End();

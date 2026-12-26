@@ -164,6 +164,18 @@ public:
 		);
 
 		m_RenderGraph->AddPass(
+			"SkyboxPass",
+			{},
+			{ ZEngine::AttachmentWrite {.resource = "SwapchainColor", .clearOnFirstWrite = false } },
+			ZEngine::AttachmentWrite{ .resource = "SwapchainDepth", .clearOnFirstWrite = false },
+			std::nullopt,
+
+			[&](ZEngine::RHICommandList& command) {
+				m_SceneRenderer->RecordSkyboxPass(command, m_Cubemap);
+			}
+		);
+
+		m_RenderGraph->AddPass(
 			"ImGuiPass",
 			{},
 			{ ZEngine::AttachmentWrite {.resource = "SwapchainColor", .clearOnFirstWrite = false } },
@@ -174,19 +186,8 @@ public:
 				auto imGuiLayer = app.GetImGuiLayer();
 				imGuiLayer->Begin();
 				imGuiLayer->OnImGuiRender(m_DirectionalLight);
+				imGuiLayer->ProfilerRender();
 				imGuiLayer->End();
-			}
-		);
-
-		m_RenderGraph->AddPass(
-			"SkyboxPass",
-			{},
-			{ ZEngine::AttachmentWrite {.resource = "SwapchainColor", .clearOnFirstWrite = false } },
-			ZEngine::AttachmentWrite{ .resource = "SwapchainDepth", .clearOnFirstWrite = false },
-			std::nullopt,
-
-			[&](ZEngine::RHICommandList& command) {
-				m_SceneRenderer->RecordSkyboxPass(command, m_Cubemap);
 			}
 		);
 

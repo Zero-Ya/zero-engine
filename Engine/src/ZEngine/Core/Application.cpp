@@ -4,6 +4,8 @@
 
 #include <GLFW/glfw3.h>
 
+#include "Profiler.h"
+
 namespace ZEngine {
 
 #define BIND_EVENT_FN(x) std::bind(&Application::x, this, std::placeholders::_1)
@@ -57,6 +59,10 @@ namespace ZEngine {
 
 	void Application::Run() {
 		while (m_Running) {
+			Profiler::Get().BeginFrame();
+
+			PROFILE_SCOPE("Frame Total");
+
 			float time = (float)glfwGetTime();
 			Timestep timestep = time - m_LastFrameTime;
 			m_LastFrameTime = time;

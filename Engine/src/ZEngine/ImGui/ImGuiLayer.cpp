@@ -7,6 +7,8 @@
 #include "ZEngine/Core/Application.h"
 #include "Platform/Vulkan/VulkanImGuiUtil.h"
 
+#include "ZEngine/Core/Profiler.h"
+
 namespace ZEngine {
 
     ImGuiLayer::ImGuiLayer() : Layer("ImGuiLayer") {}
@@ -54,6 +56,23 @@ namespace ZEngine {
 
         ImGui::ColorEdit3("Sun Color", &directionalLight.color.x);
         ImGui::DragFloat("Sun Intensity", &directionalLight.intensity, 0.1f, 0.0f, 10.0f);
+
+        ImGui::End();
+    }
+
+    void ImGuiLayer::ProfilerRender() {
+        ImGui::Begin("CPU Profiler");
+
+        const auto& results = Profiler::Get().GetResults();
+        if (auto it = results.find("Frame Total"); it != results.end()) {
+            ImGui::Text("Frame Total: %.3f ms (%.1f FPS)", it->second, 1000.0 / std::max(it->second, 0.001));
+            ImGui::Separator();
+        }
+
+        for (const auto& [name, ms] : results) {
+            if (name == "Frame Total") continue;
+            ImGui::Text("%-36s %7.3f ms", name.c_str(), ms);
+        }
 
         ImGui::End();
     }
